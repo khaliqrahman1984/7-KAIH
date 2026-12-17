@@ -52,7 +52,7 @@
 <div id="root" class="w-full max-w-md"></div>
 
 <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbxUONwzx4SQbj2gzEIQvo6CRWDW5N3eU_2gWQG9YG-IjsLhZVv1X4MIEgkRjnI880JRKQ/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbygH61Ew-OE5pTsuY4B9AGBvwfuqIl-gh5rg2QijCWgfUtRdGKTpYg2MYgE6NLEnLnxsA/exec";
 function buatRunner(sukses, gagal) {
   return new Proxy({}, {
     get(_, nama) {
@@ -364,7 +364,17 @@ const setAdminPassword = (v) => { adminPassword = v; };
 const deteksiWebView = () => {
     const ua = navigator.userAgent || "";
     if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) return false;
-    return /FBAN|FBAV|FB_IAB|Instagram|Line\/|WhatsApp|Telegram|Messenger|TikTok|musical_ly|Snapchat|MicroMessenger|GSA\/|; wv\)/i.test(ua);
+
+    // Aplikasi lain (WhatsApp, Facebook, dll.)
+    if (/FBAN|FBAV|FB_IAB|Instagram|Line\/|WhatsApp|Telegram|Messenger|TikTok|musical_ly|Snapchat|MicroMessenger|GSA\/|; wv\)/i.test(ua)) return true;
+
+    // Android: tampilkan dialog jika BUKAN Chrome asli (Vivo, Xiaomi, Oppo, Huawei, UC, dll.)
+    if (/Android/i.test(ua)) {
+        const browserLain = /VivoBrowser|MiuiBrowser|HeyTapBrowser|OppoBrowser|HuaweiBrowser|UCBrowser|UCWEB|Quark|SamsungBrowser|EdgA|OPR\/|Firefox|DuckDuckGo|Brave/i.test(ua);
+        const chromeAsli = /Chrome\//.test(ua) && !browserLain;
+        return !chromeAsli;
+    }
+    return false;
 };
 const isAndroid = () => /Android/i.test(navigator.userAgent);
 const isIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent);
