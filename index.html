@@ -52,7 +52,7 @@
 <div id="root" class="w-full max-w-md"></div>
 
 <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbz79TfR_catPO4KTtFzfrkeyeGG-ABkEpD3Uq3S0h9vd7i2Q8s-BdJPq0ieh1rRXR8FYA/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbxUONwzx4SQbj2gzEIQvo6CRWDW5N3eU_2gWQG9YG-IjsLhZVv1X4MIEgkRjnI880JRKQ/exec";
 function buatRunner(sukses, gagal) {
   return new Proxy({}, {
     get(_, nama) {
@@ -361,7 +361,36 @@ const PemilihJam = ({ value, onChange }) => {
 let adminPassword = "";
 const setAdminPassword = (v) => { adminPassword = v; };
 
+const deteksiWebView = () => {
+    const ua = navigator.userAgent || "";
+    if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) return false;
+    return /FBAN|FBAV|FB_IAB|Instagram|Line\/|WhatsApp|Telegram|Messenger|TikTok|musical_ly|Snapchat|MicroMessenger|GSA\/|; wv\)/i.test(ua);
+};
+const isAndroid = () => /Android/i.test(navigator.userAgent);
+const isIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+const bukaDiBrowser = (pkg) => {
+    const skema = location.protocol.replace(":", "");
+    const alamat = location.host + location.pathname + location.search + location.hash;
+    if (isAndroid()) {
+        const paket = pkg ? `package=${pkg};` : "";
+        const cadangan = pkg ? `S.browser_fallback_url=${encodeURIComponent(location.href)};` : "";
+        location.href = `intent://${alamat}#Intent;scheme=${skema};action=android.intent.action.VIEW;${paket}${cadangan}end`;
+    } else if (isIOS()) {
+        location.href = (skema === "https" ? "googlechromes://" : "googlechrome://") + alamat;
+    }
+};
+
+const BROWSER_ANDROID = [
+    { nama: "Chrome", pkg: "com.android.chrome" },
+    { nama: "Samsung Internet", pkg: "com.sec.android.app.sbrowser" },
+    { nama: "Firefox", pkg: "org.mozilla.firefox" },
+    { nama: "Edge", pkg: "com.microsoft.emmx" },
+    { nama: "Opera", pkg: "com.opera.browser" },
+];
+
 function App() {
+    const [bukaBrowser, setBukaBrowser] = useState(() => deteksiWebView());
     const [currentPage, setCurrentPage]       = useState(1);
     const [isOnline, setIsOnline]             = useState(navigator.onLine);
     const [currentTime, setCurrentTime]       = useState(new Date());
@@ -2632,6 +2661,47 @@ const totalGanda = driveFiles.filter(f => jumlahNama[kunciNama(f.name)] > 1).len
             </div>
             );
         })()}
+
+{bukaBrowser && (
+<div class="fixed inset-0 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4 z-[200]">
+    <div class="bg-white text-slate-800 rounded-2xl max-w-xs w-full p-5 text-center shadow-2xl space-y-3">
+        <div class="text-3xl">🌐</div>
+        <h3 class="text-sm font-black">Buka di Browser</h3>
+        <p class="text-[11px] text-slate-600 leading-relaxed">
+            Aplikasi ini berjalan lebih baik di browser (Chrome). Di dalam aplikasi lain, data bisa hilang dan fitur bagikan file mungkin tidak berfungsi.
+        </p>
+
+        {isAndroid() && (
+            <div class="space-y-2">
+                {BROWSER_ANDROID.map(b => (
+                    <button key={b.pkg} onClick={() => bukaDiBrowser(b.pkg)}
+                        class={`w-full py-2.5 rounded-xl text-xs font-extrabold ${b.nama === "Chrome" ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-800'}`}>
+                        Buka dengan {b.nama}
+                    </button>
+                ))}
+                <button onClick={() => bukaDiBrowser("")} class="w-full py-2.5 rounded-xl text-xs font-extrabold bg-emerald-600 text-white">
+                    Pilih aplikasi lain…
+                </button>
+            </div>
+        )}
+
+        {isIOS() && (
+            <div class="space-y-2">
+                <button onClick={() => bukaDiBrowser("")} class="w-full py-2.5 rounded-xl text-xs font-extrabold bg-blue-600 text-white">Buka dengan Chrome</button>
+                <p class="text-[10px] text-slate-500 leading-relaxed">Jika Chrome belum terpasang, ketuk menu <b>⋯</b> atau ikon bagikan, lalu pilih <b>Buka di Safari</b>.</p>
+            </div>
+        )}
+
+        {!isAndroid() && !isIOS() && (
+            <p class="text-[10px] text-slate-500">Salin tautan halaman ini lalu tempel di browser Anda.</p>
+        )}
+
+        <button onClick={() => { try { navigator.clipboard.writeText(location.href); } catch (e) {} showNotification("Tautan disalin. Tempel di browser pilihan Anda.", "Tautan Disalin"); }}
+            class="w-full py-2 rounded-xl text-[11px] font-bold bg-slate-100">🔗 Salin tautan</button>
+        <button onClick={() => setBukaBrowser(false)} class="w-full py-1.5 text-[10px] font-bold text-slate-500">Lanjutkan di sini saja</button>
+    </div>
+</div>
+)}
 
         {/* Info Modal */}
         {modalMessage && (
