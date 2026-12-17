@@ -52,7 +52,7 @@
 <div id="root" class="w-full max-w-md"></div>
 
 <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbxusd-LeJ7l_xSWckdBKnxUxdrghFraiUytGIpE76RE3pTGSmMDMVIpRySPTxJWGITxmQ/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbzS8shprALdctFw7OHISxN2rkYmwNS90KLVZKyJxUytV_qLaDdRk4jSTCJOQUBg6X5oDA/exec";
 function buatRunner(sukses, gagal) {
   return new Proxy({}, {
     get(_, nama) {
@@ -2502,8 +2502,19 @@ const totalGanda = driveFiles.filter(f => jumlahNama[kunciNama(f.name)] > 1).len
         </div>
         )}
 
-        {/* Dialog Kelola Murid & Guru */}
-        {manageModal.show && (() => {
+                {/* Layar ketuk untuk membuka Chrome (Android) */}
+        {bukaBrowser && isAndroid() && (
+        <div onClick={() => { bukaDiBrowser("com.android.chrome"); setTimeout(() => setBukaBrowser(false), 2500); }}
+            class="fixed inset-0 bg-blue-700 text-white flex flex-col items-center justify-center p-6 text-center z-[200]">
+            <div class="text-5xl mb-3">🌐</div>
+            <h3 class="text-lg font-black">7KAIH</h3>
+            <p class="text-sm font-bold mt-2">Ketuk layar untuk membuka aplikasi</p>
+            <p class="text-[11px] opacity-80 mt-1">Aplikasi akan dibuka di Chrome</p>
+        </div>
+        )}
+
+        {/* Dialog Buka di Browser (iPhone / lainnya) */}
+        {bukaBrowser && !isAndroid() && (() => {
             const selS = manageModal.studentSel;
             const bsS  = selS ? bindMap[selS.toLowerCase()] : undefined;
             return (
