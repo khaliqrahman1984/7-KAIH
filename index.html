@@ -52,7 +52,7 @@
 <div id="root" class="w-full max-w-md"></div>
 
 <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbygH61Ew-OE5pTsuY4B9AGBvwfuqIl-gh5rg2QijCWgfUtRdGKTpYg2MYgE6NLEnLnxsA/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbxusd-LeJ7l_xSWckdBKnxUxdrghFraiUytGIpE76RE3pTGSmMDMVIpRySPTxJWGITxmQ/exec";
 function buatRunner(sukses, gagal) {
   return new Proxy({}, {
     get(_, nama) {
@@ -380,11 +380,15 @@ const isAndroid = () => /Android/i.test(navigator.userAgent);
 const isIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent);
 
 const bukaDiBrowser = (pkg) => {
-    const skema = location.protocol.replace(":", "");
-    const alamat = location.host + location.pathname + location.search + location.hash;
+    const u = new URL(location.href);
+    u.searchParams.delete("pilih");
+    const skema = u.protocol.replace(":", "");
+    const alamat = u.host + u.pathname + u.search;
     if (isAndroid()) {
+        const fb = new URL(u.href);
+        fb.searchParams.set("pilih", "1");
         const paket = pkg ? `package=${pkg};` : "";
-        const cadangan = pkg ? `S.browser_fallback_url=${encodeURIComponent(location.href)};` : "";
+        const cadangan = pkg ? `S.browser_fallback_url=${encodeURIComponent(fb.href)};` : "";
         location.href = `intent://${alamat}#Intent;scheme=${skema};action=android.intent.action.VIEW;${paket}${cadangan}end`;
     } else if (isIOS()) {
         location.href = (skema === "https" ? "googlechromes://" : "googlechrome://") + alamat;
@@ -400,7 +404,26 @@ const BROWSER_ANDROID = [
 ];
 
 function App() {
-    const [bukaBrowser, setBukaBrowser] = useState(() => deteksiWebView());
+    const [bukaBrowser, setBukaBrowser]       = useState(() => deteksiWebView() && !/[?&]pilih=1/.test(location.search));
+
+    // Android: langsung coba buka Chrome.
+    // Jika Chrome tidak terpasang, Android memuat ulang halaman dengan ?pilih=1,
+    // dan aplikasi lanjut berjalan di browser bawaan HP tanpa dialog.
+    useEffect(() => {
+        if (bukaBrowser && isAndroid()) {
+            const t = setTimeout(() => bukaDiBrowser("com.android.chrome"), 300);
+            return () => clearTimeout(t);
+        }
+    }, []);
+
+    // Android: langsung coba buka Chrome. Jika Chrome tidak terpasang, Android memuat ulang
+    // halaman dengan ?pilih=1 dan dialog pilihan browser muncul.
+    useEffect(() => {
+        if (bukaBrowser && isAndroid() && !/[?&]pilih=1/.test(location.search)) {
+            const t = setTimeout(() => bukaDiBrowser("com.android.chrome"), 300);
+            return () => clearTimeout(t);
+        }
+    }, []);
     const [currentPage, setCurrentPage]       = useState(1);
     const [isOnline, setIsOnline]             = useState(navigator.onLine);
     const [currentTime, setCurrentTime]       = useState(new Date());
