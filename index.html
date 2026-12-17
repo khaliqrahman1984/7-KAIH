@@ -52,7 +52,7 @@
 <div id="root" class="w-full max-w-md"></div>
 
 <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbygOCnDtAg_KQXvKROFZ58KawKs0XVWeSKE7BBHe5XgIUHeYoTZ171G8mwQjEbTrs7X/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbz79TfR_catPO4KTtFzfrkeyeGG-ABkEpD3Uq3S0h9vd7i2Q8s-BdJPq0ieh1rRXR8FYA/exec";
 function buatRunner(sukses, gagal) {
   return new Proxy({}, {
     get(_, nama) {
@@ -1549,6 +1549,26 @@ function App() {
         }
     });
 
+const hapusPdf = (pdf) => {
+    if (!isOnline) { showNotification("Hapus berkas hanya bisa saat online.", "Offline"); return; }
+    triggerPasswordCheck(`Hapus PDF: ${pdf.name} (${pdf.dateCreated})`, async () => {
+        setIsLoading(true);
+        try {
+            const res = await callGas("deletePdfFromDrive", pdf.url, adminPassword);
+            if (res && res.success) {
+                setDriveFiles(prev => prev.filter(f => f.url !== pdf.url));
+                showNotification("Berkas dipindahkan ke Sampah Drive.", "Berhasil Dihapus");
+            } else {
+                showNotification((res && res.error) || "Gagal menghapus berkas.", "Gagal");
+            }
+        } catch (e) {
+            showNotification("Gagal menghubungi server: " + e.message, "Error");
+        } finally {
+            setIsLoading(false);
+        }
+    });
+};
+
     const getRekapBulan = () => {
         const NAMA_BULAN = ["JANUARI","FEBRUARI","MARET","APRIL","MEI","JUNI","JULI","AGUSTUS","SEPTEMBER","OKTOBER","NOVEMBER","DESEMBER"];
         const d = new Date(currentTime.getFullYear(), currentTime.getMonth() - 1, 1);
@@ -1830,6 +1850,17 @@ function App() {
 
     const displayedRecords = getFilteredAndSortedRecords();
     const displayedPdfs = getFilteredPdfFiles();
+    // Samakan nama: abaikan huruf besar/kecil, spasi ganda, ".pdf", dan akhiran "(1)", "(2)"
+const kunciNama = (n) => String(n || "").toLowerCase().trim()
+    .replace(/\.pdf$/, "")
+    .replace(/\s*\(\d+\)$/, "")
+    .replace(/\s+/g, " ");
+const jumlahNama = {};
+driveFiles.forEach(f => {
+    const k = kunciNama(f.name);
+    jumlahNama[k] = (jumlahNama[k] || 0) + 1;
+});
+const totalGanda = driveFiles.filter(f => jumlahNama[kunciNama(f.name)] > 1).length;
     const hasDraft = checkHasDraftData();
 
     const thStyle = {
@@ -2269,20 +2300,39 @@ function App() {
                             {driveFiles.length === 0 ? 'Belum ada berkas PDF.' : 'Tidak ada hasil berkas yang cocok.'}
                         </div>
                     ) : (
-                        <div class="space-y-2 max-h-56 overflow-y-auto">
-                            {displayedPdfs.map((pdf, idx) => (
-                                <div key={idx} class={`flex items-center justify-between bg-black/5 p-2 rounded-xl border ${currentTheme.borderColor} text-[10px]`}>
-                                    <div class="truncate max-w-[150px]">
-                                        <p class="font-bold truncate">{pdf.name}</p>
-                                        <p class="text-[8px] opacity-75">{pdf.dateCreated}</p>
-                                    </div>
-                                    <div class="flex gap-1">
-                                        <a href={pdf.url} target="_blank" rel="noopener noreferrer" class="bg-purple-600 hover:bg-purple-700 text-white font-bold px-2.5 py-1 rounded text-[9px]">Buka</a>
-                                        <button onClick={() => handleShareActualFile(pdf)} class="bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-bold px-2.5 py-1 rounded text-[9px]">Bagikan</button>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
+<div class="space-y-2">
+    {totalGanda > 0 && (
+        <p class="text-[10px] font-bold text-rose-700 bg-rose-100 border border-rose-300 rounded-xl p-2">
+            ⚠ Ada {totalGanda} berkas dengan nama yang sama. Periksa berkas bertanda merah.
+        </p>
+    )}
+    <div class="space-y-2 max-h-56 overflow-y-auto">
+        {displayedPdfs.map((pdf, idx) => {
+            const jumlah = jumlahNama[kunciNama(pdf.name)] || 0;
+            const ganda = jumlah > 1;
+            return (
+                <div key={idx} class={`flex items-center justify-between p-2 rounded-xl border text-[10px] ${ganda ? 'bg-rose-100 border-rose-400' : `bg-black/5 ${currentTheme.borderColor}`}`}>
+                    <div class="truncate max-w-[150px]">
+                        <p class="font-bold truncate" title={pdf.name}>{pdf.name}</p>
+                        <p class="text-[8px] opacity-75">{pdf.dateCreated}</p>
+                        {ganda && (
+                            <span class="inline-block mt-0.5 text-[8px] font-extrabold bg-rose-600 text-white px-1.5 py-0.5 rounded">
+                                ⚠ Nama sama ({jumlah}x)
+                            </span>
+                        )}
+                    </div>
+                    <div class="flex gap-1">
+                        <a href={pdf.url} target="_blank" rel="noopener noreferrer" class="bg-purple-600 hover:bg-purple-700 text-white font-bold px-2.5 py-1 rounded text-[9px]">Buka</a>
+                        <button onClick={() => handleShareActualFile(pdf)} class="bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-bold px-2.5 py-1 rounded text-[9px]">Bagikan</button>
+{driveFiles.filter(f => f.name === pdf.name).length > 1 && (
+    <button onClick={() => handleTapClick(() => hapusPdf(pdf))} class="bg-rose-600 hover:bg-rose-700 text-white font-bold px-2.5 py-1 rounded text-[9px]">Hapus</button>
+)}
+                    </div>
+                </div>
+            );
+        })}
+    </div>
+</div>
                     )}
                 </div>
             </div>
