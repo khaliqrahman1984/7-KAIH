@@ -52,7 +52,7 @@
 <div id="root" class="w-full max-w-md"></div>
 
 <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbw5Mi9rbSLTOatpIWcP3gGvdSYUQ-yUy5Ut-juavtvXfRhB51FRL-8502SkS1VZVUC_hg/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbz0ZQ9fIMGuWQWjDtvvF47sPsEJ6u5HerSQgWyOmIF-LUuEOxPjDGIFfhlS1JX9nUekdg/exec";
 function buatRunner(sukses, gagal) {
   return new Proxy({}, {
     get(_, nama) {
@@ -460,6 +460,15 @@ function App() {
     const [editingRecord, setEditingRecord]   = useState(null);
     const [shareTargetPdf, setShareTargetPdf] = useState(null); 
     const [shareReady, setShareReady]       = useState(null); // file PDF yang sudah siap dikirim {pdf, file}
+    // Tombol melayang "Buka di Chrome" (posisi diingat)
+    const [fabPos, setFabPos] = useState(() => {
+        try {
+            const p = JSON.parse(localStorage.getItem(`${APP_ID}_fab_pos`) || "null");
+            if (p && typeof p.x === "number" && typeof p.y === "number") return p;
+        } catch (e) {}
+        return { x: window.innerWidth - 72, y: window.innerHeight - 170 };
+    });
+    const fabDrag = useRef({ aktif: false, moved: false, sx: 0, sy: 0, dx: 0, dy: 0 });
     const [rekapProgress, setRekapProgress]   = useState("");
     
     const [rekapSearchQuery, setRekapSearchQuery] = useState("");
@@ -1893,6 +1902,69 @@ const hapusPdf = (pdf) => {
         setThemeKey(themeKeys[nextIndex]);
     };
 
+    // ── BUKA DI CHROME ──
+    const sudahChrome = () => {
+        const ua = navigator.userAgent || "";
+        if (/CriOS/.test(ua)) return true; // Chrome iOS
+        return /Chrome\//.test(ua) && !/; wv\)|Edg|OPR|SamsungBrowser|FBAN|FBAV|Instagram|Line\/|MiuiBrowser|UCBrowser|Version\/\d/.test(ua);
+    };
+
+    const bukaDiChrome = (url) => {
+        const ua = navigator.userAgent || "";
+        const https = /^https:/i.test(url);
+        const tanpaSkema = url.replace(/^https?:\/\//i, "");
+        if (/Android/i.test(ua)) {
+            window.location.href = `intent://${tanpaSkema}#Intent;scheme=${https ? "https" : "http"};package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(url)};end`;
+        } else if (/iPhone|iPad|iPod/i.test(ua)) {
+            window.location.href = (https ? "googlechromes://" : "googlechrome://") + tanpaSkema;
+        } else {
+            window.open(url, "_blank", "noopener");
+        }
+    };
+
+    // Tombol "Buka": jika belum di Chrome, paksa buka di Chrome (browser berbeda)
+    const bukaBerkas = (pdf) => {
+        playTapSound();
+        if (sudahChrome()) window.open(pdf.url, "_blank", "noopener");
+        else bukaDiChrome(pdf.url);
+    };
+
+    // ── TOMBOL MELAYANG (bisa digeser) ──
+    const UKURAN_FAB = 56;
+    const batasi = (n, min, max) => Math.min(Math.max(n, min), max);
+    const fabDown = (e) => {
+        const d = fabDrag.current;
+        d.aktif = true; d.moved = false;
+        d.sx = e.clientX; d.sy = e.clientY;
+        d.dx = e.clientX - fabPos.x; d.dy = e.clientY - fabPos.y;
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
+    };
+    const fabMove = (e) => {
+        const d = fabDrag.current;
+        if (!d.aktif) return;
+        if (Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) > 6) d.moved = true;
+        if (!d.moved) return;
+        setFabPos({
+            x: batasi(e.clientX - d.dx, 0, window.innerWidth - UKURAN_FAB),
+            y: batasi(e.clientY - d.dy, 0, window.innerHeight - UKURAN_FAB)
+        });
+    };
+    const fabUp = () => {
+        const d = fabDrag.current;
+        if (!d.aktif) return;
+        d.aktif = false;
+        if (d.moved) {
+            try { localStorage.setItem(`${APP_ID}_fab_pos`, JSON.stringify(fabPos)); } catch (e) {}
+            return;
+        }
+        playTapSound();
+        if (sudahChrome()) {
+            showNotification("Aplikasi ini sudah dibuka di Chrome. Tombol Bagikan sudah bisa dipakai.", "Sudah di Chrome");
+        } else {
+            bukaDiChrome(window.location.href);
+        }
+    };
+
     const displayedRecords = getFilteredAndSortedRecords();
     const displayedPdfs = getFilteredPdfFiles();
     // Samakan nama: abaikan huruf besar/kecil, spasi ganda, ".pdf", dan akhiran "(1)", "(2)"
@@ -2367,7 +2439,7 @@ const totalGanda = driveFiles.filter(f => jumlahNama[kunciNama(f.name)] > 1).len
                         )}
                     </div>
                     <div class="flex gap-1">
-                        <a href={pdf.url} target="_blank" rel="noopener noreferrer" class="bg-purple-600 hover:bg-purple-700 text-white font-bold px-2.5 py-1 rounded text-[9px]">Buka</a>
+                        <button onClick={() => bukaBerkas(pdf)} class="bg-purple-600 hover:bg-purple-700 text-white font-bold px-2.5 py-1 rounded text-[9px]">Buka</button>
                         <button onClick={() => handleShareActualFile(pdf)} class="bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-bold px-2.5 py-1 rounded text-[9px]">Bagikan</button>
 {driveFiles.filter(f => f.name === pdf.name).length > 1 && (
     <button onClick={() => handleTapClick(() => hapusPdf(pdf))} class="bg-rose-600 hover:bg-rose-700 text-white font-bold px-2.5 py-1 rounded text-[9px]">Hapus</button>
@@ -2454,6 +2526,26 @@ const totalGanda = driveFiles.filter(f => jumlahNama[kunciNama(f.name)] > 1).len
                 </div>
             </div>
         </main>
+
+        {/* Tombol melayang: buka aplikasi di Chrome (hanya di Halaman 3) */}
+        {currentPage === 3 && (
+        <button
+            onPointerDown={fabDown} onPointerMove={fabMove} onPointerUp={fabUp} onPointerCancel={fabUp}
+            onContextMenu={(e) => e.preventDefault()}
+            title="Buka dengan Chrome (geser untuk memindahkan)"
+            style={{
+                position: "fixed",
+                left: batasi(fabPos.x, 0, window.innerWidth - UKURAN_FAB),
+                top: batasi(fabPos.y, 0, window.innerHeight - UKURAN_FAB),
+                width: UKURAN_FAB, height: UKURAN_FAB,
+                touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none",
+                zIndex: 60
+            }}
+            class="rounded-full bg-blue-600 text-white shadow-2xl border-2 border-white flex flex-col items-center justify-center leading-none active:scale-95">
+            <span class="text-xl">🌐</span>
+            <span class="text-[8px] font-extrabold mt-0.5">Chrome</span>
+        </button>
+        )}
 
         {/* Profile Picker Modal (pilih akun murid) */}
         {profilePicker && (
