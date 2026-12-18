@@ -52,7 +52,7 @@
 <div id="root" class="w-full max-w-md"></div>
 
 <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbz_w0FZLye2LCOZooF6JzDkin98a8HreCxskelKapMimH7UJxu1BoY7__UKKAmmNk-HEg/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbw5Mi9rbSLTOatpIWcP3gGvdSYUQ-yUy5Ut-juavtvXfRhB51FRL-8502SkS1VZVUC_hg/exec";
 function buatRunner(sukses, gagal) {
   return new Proxy({}, {
     get(_, nama) {
@@ -445,6 +445,7 @@ function App() {
     const [showBelajarSelesai, setShowBelajarSelesai] = useState(false);
 
     const [makananSehat, setMakananSehat]           = useState("");
+    const [pilihanBuka, setPilihanBuka] = useState(""); // "", "makanan", atau "masyarakat"
     const [bermasyarakat, setBermasyarakat]         = useState("");
 
     const [tidurCepat, setTidurCepat]         = useState("SIMPAN");
@@ -488,6 +489,50 @@ function App() {
 
     const kelasTombol = (sudah) => `flex-1 w-full py-3 rounded-full text-sm font-extrabold transition-all active:scale-95 disabled:cursor-not-allowed ${sudah ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-600 text-white'}`;
     const kelasIsian = "w-full resize-none rounded-2xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500";
+
+    const OPSI_MAKANAN = ["Nasi putih", "Nasi kuning", "Nasi goreng", "Ikan", "Telur", "Daging", "Sayur", "Buah", "Air putih", "Susu", "Teh", "Sirup"];
+const OPSI_MASYARAKAT = ["Bermain bersama teman sebaya", "Gotong royong atau kerja bakti dimasyarakat", "Membersihkan rumah atau halaman bersama keluarga"];
+
+// Kosong -> langsung isi tanpa koma. Sudah terisi -> tambah ", " lalu item baru.
+const tambahPilihan = (nilai, setNilai, item) => {
+    playTapSound();
+    const v = nilai.trim().replace(/[,\s]+$/, "");
+    setNilai(v === "" ? item : `${v}, ${item}`);
+};
+
+const kotakIsian = (kunci, nilai, setNilai, placeholder, opsi) => {
+    const buka = pilihanBuka === kunci && !hasSubmittedToday;
+    const sudahAda = (o) => nilai.toLowerCase().split(",").map(x => x.trim()).includes(o.toLowerCase());
+    return (
+        <div>
+            <div class="relative">
+                <textarea rows="3" onInput={adjustHeight} placeholder={placeholder}
+                    class={`${kelasIsian} pb-11`}
+                    value={nilai} disabled={hasSubmittedToday} onChange={(e) => setNilai(e.target.value)}/>
+                <button type="button" disabled={hasSubmittedToday}
+                    onClick={() => handleTapClick(() => setPilihanBuka(buka ? "" : kunci))}
+                    title="Tampilkan pilihan"
+                    class="absolute bottom-2.5 right-2.5 w-8 h-8 rounded-full bg-blue-600 text-white text-[11px] flex items-center justify-center shadow active:scale-95 disabled:opacity-40">
+                    <span class={`inline-block transition-transform duration-200 ${buka ? 'rotate-180' : ''}`}>▼</span>
+                </button>
+            </div>
+            {buka && (
+                <div class="flex flex-wrap gap-1.5 mt-2">
+                    {opsi.map(o => {
+                        const ada = sudahAda(o);
+                        return (
+                            <button key={o} type="button" disabled={ada}
+                                onClick={() => tambahPilihan(nilai, setNilai, o)}
+                                class={`px-2.5 py-1 rounded-full text-[11px] font-bold leading-tight text-left active:scale-95 ${ada ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
+                                {ada ? "✓ " : ""}{o}
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
+        </div>
+    );
+};
 
     const kartu = (ikon, warna, judul, ket, isi) => (
         <div class="bg-white rounded-3xl p-4 shadow-sm">
@@ -1994,8 +2039,8 @@ const totalGanda = driveFiles.filter(f => jumlahNama[kunciNama(f.name)] > 1).len
                 )}
 
                 {kartu("🍎", "bg-rose-100", "Makanan Sehat & Bergizi", "Setiap item isahkan dengan koma",
-                    <textarea rows="3" onInput={adjustHeight} placeholder="Nasi putih, ikan, sayur, telur, daging, air putih, susu" class={kelasIsian}
-                        value={makananSehat} disabled={hasSubmittedToday} onChange={(e) => setMakananSehat(e.target.value)}/>
+                    kotakIsian("makanan", makananSehat, setMakananSehat,
+                        "Nasi putih, ikan, sayur, telur, daging, air putih, susu", OPSI_MAKANAN)
                 )}
 
                 {kartu("📚", "bg-sky-100", "Gemar Belajar", "Di luar jam sekolah, minimal 30 menit",
@@ -2012,8 +2057,8 @@ const totalGanda = driveFiles.filter(f => jumlahNama[kunciNama(f.name)] > 1).len
                 )}
 
                 {kartu("🤝", "bg-purple-100", "Bermasyarakat", "Membantu atau bersosialisasi",
-                    <textarea rows="3" onInput={adjustHeight} placeholder="Bermain dengan teman sebaya, membersihkan halaman sekitar rumah, kerja bakti dimasyarakat" class={kelasIsian}
-                        value={bermasyarakat} disabled={hasSubmittedToday} onChange={(e) => setBermasyarakat(e.target.value)}/>
+                    kotakIsian("masyarakat", bermasyarakat, setBermasyarakat,
+                        "Bermain dengan teman sebaya, membersihkan halaman sekitar rumah, kerja bakti dimasyarakat", OPSI_MASYARAKAT)
                 )}
 
                 {kartu("🌙", "bg-indigo-100", "Tidur Cepat", "Disarankan sebelum jam 10:00 malam",
