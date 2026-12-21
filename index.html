@@ -4,6 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>7KAIH - SDN Alalak Tengah 4</title>
+    <script>
+        if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+    </script>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -52,7 +55,7 @@
 <div id="root" class="w-full max-w-md"></div>
 
 <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbz0ZQ9fIMGuWQWjDtvvF47sPsEJ6u5HerSQgWyOmIF-LUuEOxPjDGIFfhlS1JX9nUekdg/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbxcADqJAToHCgp2tiNSH8SJ1LaIBOfR7SUp6TpEgORPJJVfwiqJMepYcG5P1W1jhpTGTQ/exec";
 function buatRunner(sukses, gagal) {
   return new Proxy({}, {
     get(_, nama) {
@@ -115,6 +118,13 @@ const callGas = (fn, ...args) => new Promise((resolve, reject) => {
 // ── KUNCI PENYIMPANAN PER AKUN (multi-akun dalam satu HP) ──
 const DRAFT_KEY = (id) => `${APP_ID}_today_draft_${id}`;
 const SUB_KEY   = (id) => `${APP_ID}_last_submitted_${id}`;
+
+const QUEUE_KEY = `${APP_ID}_antrean`;
+const bacaAntrean = () => {
+    try { return JSON.parse(localStorage.getItem(QUEUE_KEY)) || []; } catch (e) { return []; }
+};
+const samaLaporan = (a, b) => a.date === b.date &&
+    String(a.studentName).toLowerCase() === String(b.studentName).toLowerCase();
 
 const newProfile = () => ({
     id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
@@ -458,6 +468,7 @@ function App() {
     const [passwordModal, setPasswordModal]   = useState({ show: false, actionType: "", callback: null, inputLabel: "" });
     const [passwordInput, setPasswordInput]   = useState("");
     const [editingRecord, setEditingRecord]   = useState(null);
+    const [detailRec, setDetailRec]           = useState(null);
     const [shareTargetPdf, setShareTargetPdf] = useState(null); 
     const [shareReady, setShareReady]       = useState(null); // file PDF yang sudah siap dikirim {pdf, file}
     // Tombol melayang "Buka di Chrome" (posisi diingat)
@@ -629,11 +640,7 @@ const kotakIsian = (kunci, nilai, setNilai, placeholder, opsi) => {
     useEffect(() => {
         if (!draftLoaded || hasSubmittedToday) return;
         const key = DRAFT_KEY(activeProfileId);
-        try {
-            // Jangan timpa draf hari sebelumnya yang masih menunggu dikirim otomatis (retroaktif)
-            const ex = JSON.parse(localStorage.getItem(key) || "null");
-            if (ex && ex.draftDate && ex.draftDate !== getFormattedDate(currentTime) && draftHasData(ex)) return;
-        } catch (e) {}
+        pindahkanDraf(activeProfile, getFormattedDate(currentTime));
         const d = {
             draftDate: getFormattedDate(currentTime),
             selectedStudent, selectedTeacher, selectedClass, email,
@@ -787,6 +794,99 @@ const kotakIsian = (kunci, nilai, setNilai, placeholder, opsi) => {
     const getFormattedTime = (d) => `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`;
     const currentFormattedDate = getFormattedDate(currentTime);
     const currentFormattedTime = getFormattedTime(currentTime);
+
+    const [antrean, setAntrean] = useState(bacaAntrean);
+    const [galatKirim, setGalatKirim] = useState("");
+
+    const simpanAntrean = (list) => {
+        localStorage.setItem(QUEUE_KEY, JSON.stringify(list));
+        setAntrean(list);
+    };
+    const tambahAntrean = (rec) =>
+        simpanAntrean([...bacaAntrean().filter(x => !samaLaporan(x, rec)), rec]);
+    const hapusAntrean = (rec) =>
+        simpanAntrean(bacaAntrean().filter(x => !samaLaporan(x, rec)));
+
+    // Draf hari sebelumnya dipindahkan ke antrean
+    const pindahkanDraf = (prof, hariIni, paksa) => {
+        let d = null;
+        try { d = JSON.parse(localStorage.getItem(DRAFT_KEY(prof.id))); } catch (e) {}
+        if (!d || !d.draftDate || (!paksa && d.draftDate === hariIni)) return;
+        if (paksa) {
+            if (!draftHasData(d) || !(d.selectedStudent || prof.student) || !(d.selectedTeacher || prof.teacher)) return;
+            localStorage.setItem(SUB_KEY(prof.id), d.draftDate);
+            // antrekan lewat jalur biasa di bawah
+            localStorage.setItem(DRAFT_KEY(prof.id), JSON.stringify(d));
+            localStorage.removeItem(SUB_KEY(prof.id));
+        }
+        const nama = d.selectedStudent || prof.student;
+        const guru = d.selectedTeacher || prof.teacher;
+        if (draftHasData(d) && nama && guru && localStorage.getItem(SUB_KEY(prof.id)) !== d.draftDate) {
+            tambahAntrean({
+                id: Date.now().toString() + Math.random().toString(36).slice(2, 5),
+                deviceId: getDeviceId(), studentName: nama, teacherName: guru,
+                classLevel: d.selectedClass || prof.classLevel, email: d.email || prof.email || "-",
+                date: d.draftDate, timeSent: "23:55:00 (Auto-Retroaktif)",
+                bangunPagi: d.bangunPagi, sholat: d.sholatTimes,
+                olahraga: { mulai: d.olahragaMulai, selesai: d.olahragaSelesai },
+                makananSehat: d.makananSehat || "-",
+                belajar: { mulai: d.belajarMulai, selesai: d.belajarSelesai },
+                bermasyarakat: d.bermasyarakat || "-",
+                tidurCepat: d.tidurCepat === "SIMPAN" ? "23:55:00" : d.tidurCepat,
+                timestamp: Date.now()
+            });
+        }
+        localStorage.removeItem(DRAFT_KEY(prof.id));
+    };
+
+    // Saat tanggal berganti: amankan draf lama, lalu reset formulir
+    useEffect(() => {
+        if (!draftLoaded) return;
+        profiles.forEach(p => pindahkanDraf(p, currentFormattedDate));
+        loadFormFor(activeProfileId);
+    }, [currentFormattedDate, draftLoaded]);
+
+    // Kirim otomatis pukul 23:55 jika aplikasi sedang terbuka (memakai jam asli HP)
+    useEffect(() => {
+        const now = new Date();
+        if (!draftLoaded || now.getHours() !== 23 || now.getMinutes() < 55) return;
+        const hariIni = getFormattedDate(now);
+        profiles.forEach(p => {
+            if (localStorage.getItem(SUB_KEY(p.id)) === hariIni) return;
+            pindahkanDraf(p, hariIni, true);
+            if (!localStorage.getItem(DRAFT_KEY(p.id))) {
+                localStorage.setItem(SUB_KEY(p.id), hariIni);
+                if (p.id === activeProfileId) loadFormFor(p.id);
+            }
+        });
+    }, [currentTime, draftLoaded]);
+
+    // Kirim antrean saat online (dicoba lagi tiap menit)
+    useEffect(() => {
+        if (!draftLoaded || !isOnline || retroBusy.current || antrean.length === 0) return;
+        retroBusy.current = true;
+        (async () => {
+            try {
+                const server = await callGas("getRecordsFromSheet");
+                if (!server.success) throw new Error(server.error);
+                for (const rec of bacaAntrean()) {
+                    if (!server.records.some(r => samaLaporan(r, rec) && !String(r.timeSent).includes("Auto-Server"))) {
+                        const ikat = await callGas("ikatPerangkat", rec.studentName, rec.deviceId, await getDeviceInfo());
+                        const res = ikat.success ? await callGas("saveDataToSheet", rec) : ikat;
+                        if (!res.success) { setGalatKirim(`${rec.studentName}: ${res.error}`); continue; }
+                    }
+                    hapusAntrean(rec);
+                    setGalatKirim("");
+                }
+                fetchRecordsFromCloud();
+                fetchPdfListFromDrive();
+            } catch (e) {
+                setGalatKirim("Server belum bisa dihubungi, akan dicoba lagi.");
+            } finally {
+                retroBusy.current = false;
+            }
+        })();
+    }, [isOnline, draftLoaded, antrean.length, currentTime.getMinutes()]);
 
     // ── FUNGSI MULTI AKUN ──
     const loadFormFor = (id) => {
@@ -1163,10 +1263,7 @@ const kotakIsian = (kunci, nilai, setNilai, placeholder, opsi) => {
 
     const handleSubmitData = () => {
         playTapSound();
-        if (!isOnline) {
-            showNotification("Anda sedang offline! Tidak bisa mengirim laporan ke internet.", "Offline");
-            return;
-        }
+
         if (hasSubmittedToday)  { showNotification("Laporan hari ini sudah berhasil terkirim!", "Sudah Terkirim"); return; }
         if (!selectedStudent || !selectedTeacher || !selectedClass) { 
             showNotification("Silakan lengkapi profil Murid, Kelas, dan Wali Kelas terlebih dahulu di Halaman 2!", "Profil Belum Lengkap"); 
@@ -1186,6 +1283,15 @@ const kotakIsian = (kunci, nilai, setNilai, placeholder, opsi) => {
         };
         const updated = [newRecord, ...records];
 
+        const masukAntrean = () => {
+            tambahAntrean(newRecord);
+            localStorage.setItem(SUB_KEY(activeProfileId), currentFormattedDate);
+            setHasSubmittedToday(true);
+            clearDraftAndResetForm();
+            showNotification("Laporan disimpan di HP ini dan akan dikirim saat internet tersedia. Buka kembali aplikasi ini saat online.", "Menunggu Dikirim");
+        };
+        if (!navigator.onLine) { masukAntrean(); return; }
+
         if (typeof google !== 'undefined' && google.script && google.script.run) {
             setIsLoading(true);
             google.script.run
@@ -1204,9 +1310,9 @@ const kotakIsian = (kunci, nilai, setNilai, placeholder, opsi) => {
                         showNotification("Kesalahan Google Sheet: " + res.error, "Gagal");
                     }
                 })
-                .withFailureHandler((err) => {
+                .withFailureHandler(() => {
                     setIsLoading(false);
-                    showNotification("Gagal menghubungi server: " + err, "Error");
+                    masukAntrean();
                 })
                 .saveDataToSheet(newRecord);
         } else {
@@ -2046,10 +2152,22 @@ const totalGanda = driveFiles.filter(f => jumlahNama[kunciNama(f.name)] > 1).len
                     <div class="grid grid-cols-7 gap-1.5 mt-3">
                         {kebiasaan.map((ok, i) => <span key={i} class={`h-1.5 rounded-full ${ok ? 'bg-amber-400' : 'bg-white/40'}`}></span>)}
                     </div>
-                    <p class="text-[11px] font-semibold mt-2">{kebiasaan.filter(Boolean).length} dari 7 kebiasaan selesai{isOnline ? "" : " · Offline"}</p>
+                    <div class="flex justify-between items-center mt-2">
+    <p class="text-[11px] font-semibold">{kebiasaan.filter(Boolean).length} dari 7 kebiasaan selesai</p>
+    <span class={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold ${isOnline ? 'bg-[#4ADE80] text-[#052E16]' : 'bg-[#FF4D4D] text-white'}`}>
+        <span class={`w-2 h-2 rounded-full ${isOnline ? 'bg-[#052E16]' : 'bg-white'}`}></span>
+        {isOnline ? "ONLINE" : "OFFLINE"}
+    </span>
+</div>
                 </div>
             )}
         </header>
+
+        <div class={`px-4 py-2 text-[11px] font-bold text-center ${isOnline ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-200 text-amber-900'}`}>
+            {isOnline ? "🟢 Online: laporan bisa langsung dikirim" : "🟠 Offline: isian disimpan di HP ini"}
+            {antrean.length > 0 && <p>⏳ {antrean.length} laporan menunggu dikirim</p>}
+            {galatKirim && <p class="text-rose-700">{galatKirim}</p>}
+        </div>
 
         <main class={`flex-1 overflow-y-auto p-4 space-y-3 pb-12 ${currentPage === 2 ? 'bg-orange-50' : 'bg-slate-100'}`}>
         
@@ -2140,11 +2258,15 @@ const totalGanda = driveFiles.filter(f => jumlahNama[kunciNama(f.name)] > 1).len
                 )}
 
                 {(() => {
-                    const bisa = tidurCepat !== "SIMPAN" && !hasSubmittedToday && isOnline;
+                    const bisa = tidurCepat !== "SIMPAN" && !hasSubmittedToday;
                     return (
                         <div class="text-center space-y-1">
                             <p class="text-[11px] text-slate-500">
-                                {hasSubmittedToday ? "Laporan hari ini sudah terkirim" : bisa ? "Sudah bisa dikirim" : "Belum bisa dikirim, jika tombol tidur cepat belum disimpan"}
+                                {hasSubmittedToday
+    ? (antrean.some(r => r.date === currentFormattedDate && r.studentName === selectedStudent)
+        ? "Tersimpan di HP, menunggu dikirim" : "Laporan hari ini sudah terkirim")
+    : bisa ? (isOnline ? "Sudah bisa dikirim" : "Offline: laporan akan masuk antrean")
+    : "Belum bisa dikirim, jika tombol tidur cepat belum disimpan"}
                             </p>
                             <button onClick={handleSubmitData} disabled={!bisa}
                                 class={`w-full py-3.5 rounded-full text-white text-base font-extrabold disabled:cursor-not-allowed ${bisa ? 'bg-green-700 hover:bg-green-800' : 'bg-red-700'}`}>
@@ -2231,6 +2353,66 @@ const totalGanda = driveFiles.filter(f => jumlahNama[kunciNama(f.name)] > 1).len
             {currentPage === 3 && (
             <div class="space-y-4">
 
+
+{detailRec && (() => {
+    const r = detailRec;
+    const jam = (v, d) => formatJamIndonesia(v, d);
+    const menit = (t) => { const m = String(t).match(/^(\d{2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+    const rentang = (o, awal, akhir, emoji) => {
+        const a = jam(o?.mulai, awal), b = jam(o?.selesai, akhir);
+        if (a === "-") return emoji;
+        if (b === "-") return `${a} - belum selesai`;
+        const x = menit(a), y = menit(b);
+        return `${a} - ${b}${x !== null && y !== null ? ` (${(y - x + 1440) % 1440} mnt)` : ""}`;
+    };
+    const isi = (v, emoji) => (v && v !== "-" ? v : emoji);
+    const baris = (nama, nilai) => (
+        <div class="flex justify-between gap-3 py-2 border-t border-slate-200 text-xs">
+            <span class="text-slate-500 shrink-0">{nama}</span>
+            <span class="text-right font-semibold break-words">{nilai}</span>
+        </div>
+    );
+    return (
+    <div class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-[100]" onClick={() => setDetailRec(null)}>
+        <div onClick={(e) => e.stopPropagation()} class="bg-white text-slate-800 rounded-2xl w-full max-w-sm p-4 shadow-2xl max-h-[85vh] overflow-y-auto">
+            <h3 class="text-sm font-extrabold">{r.studentName}</h3>
+            <p class="text-[11px] text-slate-500 mb-2">Kelas {r.classLevel || "-"} · {formatTanggalIndonesia(r.date)}</p>
+
+            {baris("Bangun pagi", jam(r.bangunPagi, "SIMPAN") === "-" ? "😴" : jam(r.bangunPagi, "SIMPAN"))}
+
+            <div class="py-2 border-t border-slate-200 text-xs">
+                <p class="text-slate-500 mb-1.5">Beribadah</p>
+                <div class="grid grid-cols-5 gap-1 text-center">
+                    {["SUBUH","ZUHUR","ASHAR","MAGRIB","ISYA"].map(k => {
+                        const v = r.sholat?.[k] || k;
+                        const haid = v === "HAID";
+                        const ada = v !== k && !haid;
+                        return (
+                            <div key={k} class={`rounded-lg py-1.5 ${ada ? 'bg-emerald-100 text-emerald-800' : haid ? 'bg-rose-100 text-rose-700' : 'bg-slate-100'}`}>
+                                <p class="text-[9px] font-bold">{k}</p>
+                                <p class="text-[11px] font-extrabold">{ada ? jam(v, "").slice(0, 5) : haid ? "🌸" : "😭"}</p>
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+
+            {baris("Berolahraga", rentang(r.olahraga, "MULAI", "SELESAI", "💀"))}
+            {baris("Makanan sehat", isi(r.makananSehat, "🍽️"))}
+            {baris("Gemar belajar", rentang(r.belajar, "MULAI", "SELESAI", "🪦"))}
+            {baris("Bermasyarakat", isi(r.bermasyarakat, "🙈"))}
+            {baris("Tidur cepat", jam(r.tidurCepat, "SIMPAN") === "-" ? "🦉" : jam(r.tidurCepat, "SIMPAN"))}
+            {String(r.timeSent || "").includes("Auto") && (
+                <p class="text-[10px] text-amber-700 bg-amber-50 rounded-lg p-2 mt-2">Dikirim otomatis oleh sistem pukul 23:55.</p>
+            )}
+
+            <button onClick={() => handleTapClick(() => setDetailRec(null))} class="w-full mt-3 py-2 rounded-xl bg-blue-600 text-white text-xs font-extrabold">Tutup</button>
+        </div>
+    </div>
+    );
+})()}
+
+
                 {editingRecord && (
                 <div class="fixed inset-0 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4 z-[100]">
                     <div class={`${currentTheme.isDark ? 'bg-[#1e0b36]' : 'bg-white'} relative rounded-2xl w-full max-w-sm p-4 shadow-2xl border ${currentTheme.borderColor} max-h-[80vh] overflow-y-auto space-y-3`}>
@@ -2309,7 +2491,8 @@ const totalGanda = driveFiles.filter(f => jumlahNama[kunciNama(f.name)] > 1).len
                                             : `${blMulai} - ${blSelesai}`;
 
                                         return (
-                                        <tr key={rec.id} style={{borderBottom:`1px solid ${currentTheme.isDark ? '#3b0764' : '#f1f5f9'}`}}>
+                                        <tr key={rec.id} onClick={() => handleTapClick(() => setDetailRec(rec))}
+    style={{cursor:"pointer", borderBottom:`1px solid ${currentTheme.isDark ? '#3b0764' : '#f1f5f9'}`}}>
                                             <td style={{...tdMono, fontWeight:"700", color: currentTheme.isDark ? "#f3e8ff" : "#1e293b"}}>
                                                 {formatTanggalIndonesia(rec.date)}
                                             </td>
@@ -2365,7 +2548,7 @@ const totalGanda = driveFiles.filter(f => jumlahNama[kunciNama(f.name)] > 1).len
                                                 {formatJamIndonesia(rec.tidurCepat, "SIMPAN")}
                                             </td>
                                             <td style={{...tdCenter}}>
-                                                <div style={{display:"flex", justifyContent:"center", gap:"4px"}}>
+                                                <div onClick={(e) => e.stopPropagation()} style={{display:"flex", justifyContent:"center", gap:"4px"}}>
                                                     <button onClick={() => handleTapClick(() => triggerPasswordCheck("Edit Laporan", () => setupEdit(rec)))}
                                                         style={{padding:"4px 8px", background:"#3b0764", border:"1px solid #701a75", color:"#f5d0fe", borderRadius:"6px", fontSize:"9px", fontWeight:"800", cursor:"pointer"}}
                                                         title="Edit">✍</button>
