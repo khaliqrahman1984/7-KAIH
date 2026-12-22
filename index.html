@@ -55,7 +55,7 @@
 <div id="root" class="w-full max-w-md"></div>
 
 <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbx95hHE9SMeLjBJWFGldLvOzlKhGjjwN_XNwZ6fhv4uTR3wU8PdvldV19UIj00WjSVZcg/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbyMuM_0Aej5mf6LWeEViMuXunhY2jd3ADoa2tugWtf1XJDhbkXpeOA6XD7TxvvfE7RLVA/exec";
 function buatRunner(sukses, gagal) {
   return new Proxy({}, {
     get(_, nama) {
@@ -465,6 +465,7 @@ function App() {
         const [tampilArsip, setTampilArsip]       = useState(false);
     const arsipRef                            = useRef(false);
     const [isLoading, setIsLoading]           = useState(false);
+    const [sedangKirim, setSedangKirim]       = useState(false);
 
     const [modalMessage, setModalMessage]     = useState(null);
     const [passwordModal, setPasswordModal]   = useState({ show: false, actionType: "", callback: null, inputLabel: "" });
@@ -1314,9 +1315,11 @@ const kotakIsian = (kunci, nilai, setNilai, placeholder, opsi) => {
 
         if (typeof google !== 'undefined' && google.script && google.script.run) {
             setIsLoading(true);
+            setSedangKirim(true);
             google.script.run
                 .withSuccessHandler((res) => {
                     setIsLoading(false);
+                    setSedangKirim(false);
                     if (res.success) {
                         finalizeSubmit(updated);
                         fetchBindStatus();
@@ -1332,6 +1335,7 @@ const kotakIsian = (kunci, nilai, setNilai, placeholder, opsi) => {
                 })
                 .withFailureHandler(() => {
                     setIsLoading(false);
+                    setSedangKirim(false);
                     masukAntrean();
                 })
                 .saveDataToSheet(newRecord);
@@ -2288,9 +2292,14 @@ const totalGanda = driveFiles.filter(f => jumlahNama[kunciNama(f.name)] > 1).len
     : bisa ? (isOnline ? "Sudah bisa dikirim" : "Offline: laporan akan masuk antrean")
     : "Belum bisa dikirim, jika tombol tidur cepat belum disimpan"}
                             </p>
-                            <button onClick={handleSubmitData} disabled={!bisa}
-                                class={`w-full py-3.5 rounded-full text-white text-base font-extrabold disabled:cursor-not-allowed ${bisa ? 'bg-green-700 hover:bg-green-800' : 'bg-red-700'}`}>
-                                KIRIM
+                            <button onClick={handleSubmitData} disabled={!bisa || sedangKirim}
+                                class={`w-full py-3.5 rounded-full text-white text-base font-extrabold disabled:cursor-not-allowed ${(bisa || sedangKirim) ? 'bg-green-700 hover:bg-green-800' : 'bg-red-700'} ${sedangKirim ? 'opacity-90' : ''}`}>
+                                {sedangKirim ? (
+                                    <span class="inline-flex items-center justify-center gap-2">
+                                        <span class="w-5 h-5 rounded-full border-[3px] border-white/40 border-t-white animate-spin"></span>
+                                        MENGIRIM...
+                                    </span>
+                                ) : "KIRIM"}
                             </button>
                         </div>
                     );
