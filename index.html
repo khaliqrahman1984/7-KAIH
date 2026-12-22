@@ -55,7 +55,7 @@
 <div id="root" class="w-full max-w-md"></div>
 
 <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbxcADqJAToHCgp2tiNSH8SJ1LaIBOfR7SUp6TpEgORPJJVfwiqJMepYcG5P1W1jhpTGTQ/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbzawYtaPOLsY25phLZODG6yldpHqv--4hf_X_RrKA1JsBEFrqKgJ3K-cujf2YgwkKBFTQ/exec";
 function buatRunner(sukses, gagal) {
   return new Proxy({}, {
     get(_, nama) {
@@ -462,6 +462,8 @@ function App() {
 
     const [records, setRecords]               = useState([]);
     const [driveFiles, setDriveFiles]         = useState([]);
+        const [tampilArsip, setTampilArsip]       = useState(false);
+    const arsipRef                            = useRef(false);
     const [isLoading, setIsLoading]           = useState(false);
 
     const [modalMessage, setModalMessage]     = useState(null);
@@ -622,12 +624,12 @@ const kotakIsian = (kunci, nilai, setNilai, placeholder, opsi) => {
                     date: getFormattedDate(currentTime),
                     studentName: selectedStudent,
                     record: {
-                        teacherName: selectedTeacher, classLevel: selectedClass, email: email || "-",
+                        teacherName: selectedTeacher, classLevel: selectedClass, email: email || "",
                         bangunPagi, sholat: sholatTimes,
                         olahraga: { mulai: olahragaMulai, selesai: olahragaSelesai },
-                        makananSehat: makananSehat || "-",
+                        makananSehat: makananSehat || "",
                         belajar: { mulai: belajarMulai, selesai: belajarSelesai },
-                        bermasyarakat: bermasyarakat || "-", tidurCepat
+                        bermasyarakat: bermasyarakat || "", tidurCepat
                     }
                 });
         }, 4000); // tunggu 4 detik setelah murid berhenti mengetik / menekan tombol
@@ -1164,12 +1166,25 @@ const kotakIsian = (kunci, nilai, setNilai, placeholder, opsi) => {
         }
     };
 
-    const fetchPdfListFromDrive = () => {
+    const fetchPdfListFromDrive = (arsip) => {
+        const pakaiArsip = typeof arsip === "boolean" ? arsip : arsipRef.current;
         if (typeof google !== 'undefined' && google.script && google.script.run) {
             google.script.run
-                .withSuccessHandler((res) => { if (res.success) setDriveFiles(res.files || []); })
-                .getListPdfFromDrive();
+                .withSuccessHandler((res) => {
+                    if (res.success && arsipRef.current === pakaiArsip) setDriveFiles(res.files || []);
+                })
+                .getListPdfFromDrive(pakaiArsip);
         }
+    };
+
+    const gantiSumberPdf = () => {
+        playTapSound();
+        const baru = !arsipRef.current;
+        arsipRef.current = baru;
+        setTampilArsip(baru);
+        setDriveFiles([]);
+        setPdfSearchQuery("");
+        fetchPdfListFromDrive(baru);
     };
 
     const fetchAdminContent = () => {
@@ -2570,10 +2585,17 @@ const totalGanda = driveFiles.filter(f => jumlahNama[kunciNama(f.name)] > 1).len
                     <div class="border-b border-purple-900/10 pb-2 mb-3">
                         <div class="flex justify-between items-center mb-1">
                             <h3 class="text-xs font-extrabold text-purple-400">📂 Berkas Laporan PDF (Drive)</h3>
-                            <button onClick={() => handleTapClick(fetchPdfListFromDrive)} class={`text-[8px] ${currentTheme.isDark ? 'bg-purple-950 text-purple-300' : 'bg-slate-200 text-slate-800'} font-bold px-2 py-0.5 rounded`}>🔄 Sinkron</button>
+<div class="flex items-center gap-2">
+    <button type="button" role="switch" aria-checked={tampilArsip} onClick={gantiSumberPdf}
+        title={tampilArsip ? "Menampilkan folder Arsip" : "Menampilkan folder utama"}
+        class={`relative w-11 h-6 rounded-full transition-colors ${tampilArsip ? 'bg-amber-500' : 'bg-slate-400'}`}>
+        <span class={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${tampilArsip ? 'translate-x-5' : ''}`}></span>
+    </button>
+    <button onClick={() => handleTapClick(fetchPdfListFromDrive)} class={`text-[8px] ${currentTheme.isDark ? 'bg-purple-950 text-purple-300' : 'bg-slate-200 text-slate-800'} font-bold px-2 py-0.5 rounded`}>🔄 Sinkron</button>
+</div>
                         </div>
                         <div class="flex justify-between items-center text-[9px] opacity-75">
-                            <span>Folder "File_Pdf_7KAIH"</span>
+                            <span>Folder "{tampilArsip ? "Arsip_File.Pdf_7KAIH" : "File_Pdf_7KAIH"}"</span>
                             <span class="font-bold text-fuchsia-500 bg-black/10 px-1.5 rounded">Total File: {driveFiles.length} berkas</span>
                         </div>
                     </div>
@@ -2597,7 +2619,7 @@ const totalGanda = driveFiles.filter(f => jumlahNama[kunciNama(f.name)] > 1).len
                     </button>
                     {displayedPdfs.length === 0 ? (
                         <div class="text-center py-5 text-[10px] opacity-75">
-                            {driveFiles.length === 0 ? 'Belum ada berkas PDF.' : 'Tidak ada hasil berkas yang cocok.'}
+                            {driveFiles.length === 0 ? (tampilArsip ? 'Arsip kosong atau belum dibuat.' : 'Belum ada berkas PDF.') : 'Tidak ada hasil berkas yang cocok.'}
                         </div>
                     ) : (
 <div class="space-y-2">
@@ -2624,7 +2646,7 @@ const totalGanda = driveFiles.filter(f => jumlahNama[kunciNama(f.name)] > 1).len
                     <div class="flex gap-1">
                         <button onClick={() => bukaBerkas(pdf)} class="bg-purple-600 hover:bg-purple-700 text-white font-bold px-2.5 py-1 rounded text-[9px]">Buka</button>
                         <button onClick={() => handleShareActualFile(pdf)} class="bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-bold px-2.5 py-1 rounded text-[9px]">Bagikan</button>
-{driveFiles.filter(f => f.name === pdf.name).length > 1 && (
+{!tampilArsip && driveFiles.filter(f => f.name === pdf.name).length > 1 && (
     <button onClick={() => handleTapClick(() => hapusPdf(pdf))} class="bg-rose-600 hover:bg-rose-700 text-white font-bold px-2.5 py-1 rounded text-[9px]">Hapus</button>
 )}
                     </div>
