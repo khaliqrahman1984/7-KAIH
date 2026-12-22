@@ -55,7 +55,7 @@
 <div id="root" class="w-full max-w-md"></div>
 
 <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbzawYtaPOLsY25phLZODG6yldpHqv--4hf_X_RrKA1JsBEFrqKgJ3K-cujf2YgwkKBFTQ/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbxLz0EMnXbmdFN2Pa24TDPd6542r4Nzi9FpDtrgj0m5_c3H7mt4Vz6vImd_MzKquom3lw/exec";
 function buatRunner(sukses, gagal) {
   return new Proxy({}, {
     get(_, nama) {
@@ -1171,8 +1171,13 @@ const kotakIsian = (kunci, nilai, setNilai, placeholder, opsi) => {
         if (typeof google !== 'undefined' && google.script && google.script.run) {
             google.script.run
                 .withSuccessHandler((res) => {
-                    if (res.success && arsipRef.current === pakaiArsip) setDriveFiles(res.files || []);
+                    if (arsipRef.current !== pakaiArsip) return;       // pilihan sudah berganti
+                    if (!res || !res.success) { if (pakaiArsip) setDriveFiles([]); return; }
+                    // Di mode arsip, balasan tanpa tanda arsip (server lama) tidak boleh ditampilkan
+                    if (pakaiArsip && res.arsip !== true) { setDriveFiles([]); return; }
+                    setDriveFiles(res.files || []);
                 })
+                .withFailureHandler(() => { if (pakaiArsip && arsipRef.current) setDriveFiles([]); })
                 .getListPdfFromDrive(pakaiArsip);
         }
     };
