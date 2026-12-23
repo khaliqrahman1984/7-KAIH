@@ -55,7 +55,7 @@
 <div id="root" class="w-full max-w-md"></div>
 
 <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbyMuM_0Aej5mf6LWeEViMuXunhY2jd3ADoa2tugWtf1XJDhbkXpeOA6XD7TxvvfE7RLVA/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbydMVeEnTblXnhjI2h8j63KyZ1-F1nXKUnhEzI7dJZ21whF4kiaUTXIV9czYBlCuaxYWg/exec";
 function buatRunner(sukses, gagal) {
   return new Proxy({}, {
     get(_, nama) {
@@ -1843,11 +1843,20 @@ const hapusPdf = (pdf) => {
         });
         if (unik.size === 0) { showNotification(`Belum ada data bulan ${namaPeriode}.`, "Info"); return; }
 
-        const murid = {}, makanan = {};
+        const WAKTU = ["SUBUH", "ZUHUR", "ASHAR", "MAGRIB", "ISYA"];
+        const murid = {}, makanan = {}, kegiatan = {};
+        const hitungIsian = (teks, wadah) => {
+            const isi = String(teks || "").toLowerCase().split(/[,;\n]+/)
+                .map(x => x.replace(/\s+/g, " ").replace(/\./g, "").trim().replace(/^dan /, ""))
+                .filter(x => x && x !== "-");
+            new Set(isi).forEach(x => { wadah[x] = (wadah[x] || 0) + 1; });
+        };
         unik.forEach((baris, kunci) => {
             const r = baris[0];
             const id = kunci.split("|")[0];
-            const m = murid[id] || (murid[id] = { nama: r.studentName, kelas: r.classLevel || "-", bangun: [], tidur: [], belajar: [], olahraga: [] });
+            const m = murid[id] || (murid[id] = { nama: r.studentName, kelas: r.classLevel || "-", hari: 0, bangun: [], tidur: [], belajar: [], olahraga: [],
+                sholat: 0, wajib: [0, 0, 0, 0, 0], laksana: [0, 0, 0, 0, 0] });
+            m.hari++;
             const ambil = (baca) => baris.map(baca).find(v => v !== null) ?? null;
 
             const bangun = ambil(x => keMenit(x.bangunPagi));
@@ -1861,11 +1870,16 @@ const hapusPdf = (pdf) => {
             if (b) m.belajar.push(b);
             if (o) m.olahraga.push(o);
 
+            // sholat: hari HAID tidak dihitung sebagai terlewat
+            WAKTU.forEach((w, i) => {
+                const nilai = baris.map(x => String(x.sholat?.[w] || w));
+                if (nilai.some(v => v !== w && v !== "HAID" && v !== "-")) { m.sholat++; m.wajib[i]++; m.laksana[i]++; }
+                else if (!nilai.includes("HAID")) m.wajib[i]++;
+            });
+
             baris.forEach(row => {
-                const menu = String(row.makananSehat || "").toLowerCase().split(/[,;\n]+/)
-                    .map(x => x.replace(/\s+/g, " ").replace(/\./g, "").trim().replace(/^dan /, ""))
-                    .filter(x => x && x !== "-");
-                new Set(menu).forEach(x => { makanan[x] = (makanan[x] || 0) + 1; });
+                hitungIsian(row.makananSehat, makanan);
+                hitungIsian(row.bermasyarakat, kegiatan);
             });
         });
 
@@ -1873,128 +1887,131 @@ const hapusPdf = (pdf) => {
         const jumlah = (a) => a.reduce((x, y) => x + y, 0);
         const rata = (a) => a.length ? jumlah(a) / a.length : 0;
         const jam = (v) => { const t = Math.round(v) % 1440; return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
-        const lama = (v) => v > 0 && v < 1 ? `${Math.round(v * 60)} detik` : `${Math.floor(Math.round(v) / 60)} jam ${Math.round(v) % 60} mnt`;
+        const lama = (v) => v > 0 && v < 1 ? `${Math.round(v * 60)} dtk` : `${Math.floor(Math.round(v) / 60)} j ${Math.round(v) % 60} m`;
 
-        const doc = new window.jspdf.jsPDF();
-        const BIRU = [29, 78, 216], HIJAU = [21, 128, 61], ORANYE = [234, 88, 12], MERAH = [225, 29, 72], UNGU = [109, 40, 217];
-        const tebal = (ukuran, warna) => { doc.setFont("helvetica", "bold"); doc.setFontSize(ukuran); doc.setTextColor(...warna); };
+        // ── Alat gambar (halaman A4, satuan pt) ──
+        const doc = new window.jspdf.jsPDF({ unit: "pt", format: "a4" });
+        const BIRU = [29, 78, 216], HIJAU = [21, 128, 61], ORANYE = [234, 88, 12], MERAH = [225, 29, 72], UNGU = [109, 40, 217],
+              TOSCA = [15, 118, 110], KUNING = [250, 204, 21], COKLAT = [210, 180, 140];
+        const PUTIH = [255, 255, 255], HITAM = [0, 0, 0], GARIS = [226, 232, 240], ABU = [100, 116, 139];
+        const KIRI = 14, KANAN = 303, SETENGAH = 278, PENUH = 567;
+        const teksDi = (warna) => warna === KUNING || warna === COKLAT ? HITAM : PUTIH;
 
-        // Kepala laporan
-        doc.setFillColor(...BIRU);
-        doc.rect(0, 0, 210, 34, "F");
-        tebal(18, [255, 255, 255]);
-        doc.text("LAPORAN ANALISIS 7KAIH", 105, 15, { align: "center" });
-        doc.setFontSize(11);
-        doc.text(`SDN Alalak Tengah 4  |  ${namaPeriode}`, 105, 24, { align: "center" });
-
-        // Kartu ringkasan
-        [["Murid mengisi", semua.length, HIJAU], ["Total laporan", unik.size, ORANYE], ["Rata-rata hari per murid", (unik.size / semua.length).toFixed(1), UNGU]]
-            .forEach(([label, nilai, warna], i) => {
-                const x = 14 + i * 62;
-                doc.setFillColor(...warna);
-                doc.roundedRect(x, 40, 58, 22, 3, 3, "F");
-                tebal(16, [255, 255, 255]);
-                doc.text(String(nilai), x + 29, 50, { align: "center" });
-                doc.setFontSize(8);
-                doc.text(label, x + 29, 57, { align: "center" });
-            });
-        let y = 70;
-
-        const judul = (teks, warna) => {
-            if (y > 210) { doc.addPage(); y = 16; }
+        const kotak = (x, y, w, h, warna, r = 0) => {
             doc.setFillColor(...warna);
-            doc.roundedRect(14, y, 182, 9, 2, 2, "F");
-            tebal(12, [255, 255, 255]);
-            doc.text(teks, 18, y + 6.3);
-            y += 12;
+            r ? doc.roundedRect(x, y, w, h, r, r, "F") : doc.rect(x, y, w, h, "F");
         };
-
-        // Tabel; jika "grafik" diisi, ditambah kolom grafik batang
-        const tabel = (warna, head, body, grafik, maks) => {
-            const kolom = head.length;
-            const puncak = maks || Math.max(1, ...(grafik || []));
-            const adaData = body.length > 0;
-            const kepala = grafik ? [...head, "Grafik"] : head;
-            doc.autoTable({
-                startY: y,
-                head: [kepala],
-                body: adaData ? body.map(b => grafik ? [...b, ""] : b) : [kepala.map(() => "-")],
-                theme: "grid",
-                margin: { left: 14, right: 14 },
-                rowPageBreak: "avoid",
-                styles: { fontSize: 9, cellPadding: 2.5, lineColor: [226, 232, 240], valign: "middle" },
-                headStyles: { fillColor: warna, textColor: 255, fontStyle: "bold" },
-                alternateRowStyles: { fillColor: [248, 250, 252] },
-                columnStyles: grafik ? { [kolom]: { cellWidth: 55 } } : {},
-                didDrawCell: (d) => {
-                    if (!grafik || !adaData || d.section !== "body" || d.column.index !== kolom) return;
-                    const lebar = (d.cell.width - 4) * grafik[d.row.index] / puncak;
-                    if (lebar <= 0) return;
-                    doc.setFillColor(...warna);
-                    doc.rect(d.cell.x + 2, d.cell.y + d.cell.height / 2 - 2, lebar, 4, "F");
-                }
+        const tulis = (x, y, isi, ukuran = 8, warna = HITAM, tebal = false, align = "left", lebarMaks = 0) => {
+            doc.setFont("helvetica", tebal ? "bold" : "normal");
+            doc.setFontSize(ukuran);
+            doc.setTextColor(...warna);
+            let t = String(isi);
+            if (lebarMaks && doc.getTextWidth(t) > lebarMaks) {
+                while (t && doc.getTextWidth(t + "...") > lebarMaks) t = t.slice(0, -1);
+                t += "...";
+            }
+            doc.text(t, x, y, { align });
+        };
+        const judul = (x, y, w, teks, warna) => {
+            kotak(x, y, w, 15, warna, 3);
+            tulis(x + 6, y + 10.8, teks, 9.5, teksDi(warna), true);
+        };
+        // kolom: [judul, lebar, rata]; selalu digambar 5 baris
+        const tabel = (x, y, kolom, isi, warna) => {
+            const w = jumlah(kolom.map(k => k[1]));
+            kotak(x, y, w, 13, warna);
+            const baris = [kolom.map(k => k[0]), ...Array.from({ length: 5 }, (_, i) => isi[i] || kolom.map(() => "-"))];
+            baris.forEach((data, i) => {
+                const yy = y + i * 13;
+                if (i && i % 2 === 0) kotak(x, yy, w, 13, [248, 250, 252]);
+                let cx = x;
+                kolom.forEach(([, lebar, align], k) => {
+                    const px = align === "left" ? cx + 3 : align === "right" ? cx + lebar - 3 : cx + lebar / 2;
+                    tulis(px, yy + 9, data[k], 7.5, i ? HITAM : teksDi(warna), !i, align, lebar - 6);
+                    cx += lebar;
+                });
+                if (i) { doc.setDrawColor(...GARIS); doc.line(x, yy + 13, x + w, yy + 13); }
             });
-            y = doc.lastAutoTable.finalY + 6;
         };
+        const batang = (x, y, w, data, warna) => data.forEach(([label, persen], i) => {
+            const yy = y + i * 11;
+            tulis(x + 3, yy + 8, label, 7.5);
+            kotak(x + 92, yy + 2, w - 126, 6, GARIS, 2);
+            if (persen > 0) kotak(x + 92, yy + 2, (w - 126) * persen / 100, 6, warna, 2);
+            tulis(x + w - 2, yy + 8, `${Math.round(persen)}%`, 7.5, HITAM, true, "right");
+        });
+        const kolomMurid = (a, b) => [["#", 16, "center"], ["Nama Murid", 166, "left"], ["Kls", 22, "center"], [a, 28, "center"], [b, 46, "center"]];
 
-        // Top 5 paling pagi / paling cepat, berdasarkan rata-rata jam
-        const topAwal = (field, warna) => {
+        // ── Kepala dan ringkasan ──
+        kotak(0, 0, 595.28, 50, BIRU);
+        tulis(297.6, 23, "LAPORAN ANALISIS 7KAIH", 16, PUTIH, true, "center");
+        tulis(297.6, 39, `SDN Alalak Tengah 4  |  ${namaPeriode}`, 9, PUTIH, false, "center");
+        [["Murid mengisi", semua.length, HIJAU], ["Total laporan", unik.size.toLocaleString("id-ID"), ORANYE], ["Rata-rata hari per murid", (unik.size / semua.length).toFixed(1), UNGU]]
+            .forEach(([label, nilai, warna], i) => {
+                const x = KIRI + i * 191;
+                kotak(x, 56, 185, 28, warna, 4);
+                tulis(x + 92.5, 70, nilai, 13, PUTIH, true, "center");
+                tulis(x + 92.5, 80, label, 7, PUTIH, true, "center");
+            });
+
+        // ── 1. Bangun Pagi dan 7. Tidur Cepat ──
+        const jamTeratas = (x, teks, field, warna, kategori) => {
             const ada = semua.filter(m => m[field].length);
             const minHari = Math.ceil(Math.max(0, ...ada.map(m => m[field].length)) / 2);
             const top = ada.filter(m => m[field].length >= minHari)
                 .sort((a, b) => rata(a[field]) - rata(b[field]) || b[field].length - a[field].length).slice(0, 5);
-            tabel(warna, ["Peringkat", "Nama", "Kelas", "Hari tercatat", "Rata-rata jam"],
-                top.map((m, i) => [i + 1, m.nama, m.kelas, m[field].length, jam(rata(m[field]))]));
+            judul(x, 92, SETENGAH, teks, warna);
+            tabel(x, 110, kolomMurid("Hari", "Rata-rata"),
+                top.map((m, i) => [i + 1, m.nama, m.kelas, m[field].length, jam(rata(m[field]))]), warna);
+            batang(x, 192, SETENGAH, kategori.map(([label, cek]) =>
+                [label, rata(ada.map(m => m[field].filter(cek).length / m[field].length * 100))]), warna);
         };
-
-        // Persentase dihitung per murid, lalu dirata-ratakan
-        const sebaran = (field, warna, kategori) => {
-            const ada = semua.filter(m => m[field].length);
-            const nilai = kategori.map(([, cek]) => rata(ada.map(m => m[field].filter(cek).length / m[field].length * 100)));
-            tabel(warna, ["Waktu", "Rata-rata"], kategori.map(([label], i) => [label, `${nilai[i].toFixed(1)}%`]), nilai, 100);
-        };
-
-        judul("1. Bangun Pagi", BIRU);
-        topAwal("bangun", BIRU);
-        sebaran("bangun", BIRU, [
-            ["Sebelum jam 6 pagi", v => v < 360],
-            ["Jam 6 - 7 pagi", v => v >= 360 && v <= 420],
-            ["Sesudah jam 7 pagi", v => v > 420]
+        jamTeratas(KIRI, "1. Bangun Pagi", "bangun", BIRU, [
+            ["Sebelum jam 6", v => v < 360],
+            ["Jam 6 - 7", v => v >= 360 && v <= 420],
+            ["Sesudah jam 7", v => v > 420]
         ]);
-
-        [["2. Belajar", "belajar", HIJAU], ["3. Berolahraga", "olahraga", ORANYE]].forEach(([teks, field, warna]) => {
-            const ada = semua.filter(m => m[field].length);
-            const top = [...ada].sort((a, b) => jumlah(b[field]) - jumlah(a[field])).slice(0, 5);
-            judul(teks, warna);
-            tabel(warna, ["Peringkat", "Nama", "Kelas", "Total durasi"],
-                top.map((m, i) => [i + 1, m.nama, m.kelas, lama(jumlah(m[field]))]),
-                top.map(m => jumlah(m[field])));
-            tabel(warna, ["Rata-rata keseluruhan", "Nilai"], [
-                ["Total per murid dalam sebulan", lama(rata(ada.map(m => jumlah(m[field]))))],
-                ["Durasi per hari kegiatan", lama(rata(ada.map(m => rata(m[field]))))],
-                ["Murid yang melaksanakan", `${ada.length} dari ${semua.length} murid`]
-            ]);
-        });
-
-        const menuTop = Object.entries(makanan).sort((a, b) => b[1] - a[1]).slice(0, 10);
-        judul("4. Makanan/Minuman Terbanyak", MERAH);
-        tabel(MERAH, ["Peringkat", "Makanan/Minuman", "Jumlah"],
-            menuTop.map(([n, j], i) => [i + 1, n, `${j} kali`]), menuTop.map(([, j]) => j));
-
-        judul("5. Tidur Cepat", UNGU);
-        topAwal("tidur", UNGU);
-        sebaran("tidur", UNGU, [
+        jamTeratas(KANAN, "7. Tidur Cepat", "tidur", UNGU, [
             ["Sebelum jam 9 malam", v => v < 1260],
             ["Jam 9 - 10 malam", v => v >= 1260 && v <= 1320],
-            ["Sesudah jam 10 malam", v => v > 1320]
+            ["Sesudah jam 10", v => v > 1320]
         ]);
 
-        const total = doc.internal.getNumberOfPages();
-        for (let i = 1; i <= total; i++) {
-            doc.setPage(i);
-            tebal(8, [100, 116, 139]);
-            doc.text(`Halaman ${i} dari ${total}`, 196, 290, { align: "right" });
-        }
+        // ── 2. Beribadah ──
+        judul(KIRI, 234, PENUH, "2. Beribadah", TOSCA);
+        const topIbadah = semua.filter(m => m.sholat > 0).sort((a, b) => b.sholat - a.sholat || a.hari - b.hari).slice(0, 5);
+        tabel(KIRI, 252, kolomMurid("Hari", "Sholat"),
+            topIbadah.map((m, i) => [i + 1, m.nama, m.kelas, m.hari, m.sholat]), TOSCA);
+        tulis(KANAN + 3, 261, "Persentase sholat terlaksana", 8, TOSCA, true);
+        batang(KANAN, 269, SETENGAH, ["Subuh", "Zuhur", "Ashar", "Magrib", "Isya"].map((label, i) =>
+            [label, rata(semua.filter(m => m.wajib[i]).map(m => m.laksana[i] / m.wajib[i] * 100))]), TOSCA);
+
+        // ── 3. Berolahraga dan 5. Gemar Belajar ──
+        [[KIRI, "3. Berolahraga", "olahraga", ORANYE], [KANAN, "5. Gemar Belajar", "belajar", KUNING]].forEach(([x, teks, field, warna]) => {
+            const ada = semua.filter(m => m[field].length);
+            const top = [...ada].sort((a, b) => jumlah(b[field]) - jumlah(a[field])).slice(0, 5);
+            judul(x, 342, SETENGAH, teks, warna);
+            tabel(x, 360, kolomMurid("Hari", "Total"),
+                top.map((m, i) => [i + 1, m.nama, m.kelas, m[field].length, lama(jumlah(m[field]))]), warna);
+            tulis(x + 3, 449, `Rata-rata per hari: ${lama(rata(ada.map(m => rata(m[field]))))}   |   Melaksanakan: ${ada.length} dari ${semua.length}`, 7.5, ABU);
+        });
+
+        // ── 4. Makanan/Minuman dan 6. Bermasyarakat (1-5 kiri, 6-10 kanan) ──
+        const duaKolom = (y, teks, nama, data, warna) => {
+            const top = Object.entries(data).sort((a, b) => b[1] - a[1]).slice(0, 10);
+            judul(KIRI, y, PENUH, teks, warna);
+            [KIRI, KANAN].forEach((x, k) => {
+                tabel(x, y + 18, [["#", 22, "center"], [nama, 200, "left"], ["Jumlah", 56, "right"]],
+                    Array.from({ length: 5 }, (_, i) => {
+                        const n = k * 5 + i;
+                        return top[n] ? [n + 1, top[n][0], `${top[n][1]} kali`] : [n + 1, "-", "-"];
+                    }), warna);
+            });
+        };
+        duaKolom(462, "4. Makanan/Minuman Terbanyak", "Makanan/Minuman", makanan, MERAH);
+        duaKolom(566, "6. Bermasyarakat", "Kegiatan", kegiatan, COKLAT);
+
+        tulis(581, 828, "Halaman 1 dari 1", 7, ABU, false, "right");
         doc.save(`ANALISIS_7KAIH_${namaPeriode.replace(" ", "-")}.pdf`);
     };
 
