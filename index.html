@@ -55,7 +55,7 @@
 <div id="root" class="w-full max-w-md"></div>
 
 <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbz3J483UvX8A4vwUe_mUDZjpnylvidybxI_chQHv8kLG1moTsyP1Vqy3RzdrkkpII5pqw/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbxBHS35x4WCs0Ow-Ail3qPJ4_kvEdOwWkeJ3c4QY1rPzfhoUy8RM_nMt-NxWVGXsShoJg/exec";
 function buatRunner(sukses, gagal) {
   return new Proxy({}, {
     get(_, nama) {
@@ -513,7 +513,26 @@ function App() {
     const kelasTombol = (sudah) => `flex-1 w-full py-3 rounded-full text-sm font-extrabold transition-all active:scale-95 disabled:cursor-not-allowed ${sudah ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-600 text-white'}`;
     const kelasIsian = "w-full resize-none rounded-2xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500";
 
-    const OPSI_MAKANAN = ["Nasi putih", "Nasi kuning", "Nasi goreng", "Ikan", "Telur", "Daging", "Sayur", "Buah", "Air putih", "Susu", "Teh", "Sirup"];
+    const OPSI_MAKANAN = ["Nasi putih", "Nasi kuning", "Nasi goreng", "Ikan", "Telur", "Daging", "Ayam", "Sayur", "Buah", "Air putih", "Susu", "Teh", "Sirup"];
+    const OPSI_MINUMAN = ["Air putih", "Susu", "Teh", "Sirup"]; // ditampilkan merah
+
+    const ZAT_GIZI = ["Karbohidrat", "Protein", "Vitamin", "Lemak", "Mineral", "Air"];
+    const KANDUNGAN = {
+        "nasi putih": ["Karbohidrat"], "nasi kuning": ["Karbohidrat", "Lemak"], "nasi goreng": ["Karbohidrat", "Lemak"],
+        "ikan": ["Protein", "Lemak"], "ayam": ["Protein", "Lemak"], "telur": ["Protein", "Lemak", "Vitamin"],
+        "daging": ["Protein", "Lemak", "Mineral"], "sayur": ["Vitamin", "Mineral"], "buah": ["Karbohidrat", "Vitamin", "Mineral"],
+        "air": ["Air"], "teh": ["Air"], "susu": ZAT_GIZI, "sirup": ["Karbohidrat", "Air"]
+    };
+    const barisGizi = (teks) => {
+        const ada = Object.keys(KANDUNGAN)
+            .filter(k => new RegExp(`\\b${k}(an)?\\b`, "i").test(teks))
+            .flatMap(k => KANDUNGAN[k]);
+        return (
+            <div class="flex flex-wrap justify-between gap-x-2 mt-3 text-[11px] font-bold">
+                {ZAT_GIZI.map(z => <span key={z} class={ada.includes(z) ? 'text-black' : 'text-slate-400'}>{z}</span>)}
+            </div>
+        );
+    };
 const OPSI_MASYARAKAT = ["Bermain bersama teman sebaya", "Gotong royong atau kerja bakti dimasyarakat", "Membersihkan rumah atau halaman bersama keluarga"];
 
 // Kosong -> langsung isi tanpa koma. Sudah terisi -> tambah ", " lalu item baru.
@@ -546,7 +565,7 @@ const kotakIsian = (kunci, nilai, setNilai, placeholder, opsi) => {
                         return (
                             <button key={o} type="button" disabled={ada}
                                 onClick={() => tambahPilihan(nilai, setNilai, o)}
-                                class={`px-2.5 py-1 rounded-full text-[11px] font-bold leading-tight text-left active:scale-95 ${ada ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
+                                class={`px-2.5 py-1 rounded-full text-[11px] font-bold leading-tight text-left active:scale-95 ${ada ? 'bg-emerald-100 text-emerald-700' : OPSI_MINUMAN.includes(o) ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
                                 {ada ? "✓ " : ""}{o}
                             </button>
                         );
@@ -2271,8 +2290,11 @@ const totalGanda = driveFiles.filter(f => jumlahNama[kunciNama(f.name)] > 1).len
                 )}
 
                 {kartu("🍎", "bg-rose-100", "Makanan Sehat & Bergizi", "Setiap item isahkan dengan koma",
-                    kotakIsian("makanan", makananSehat, setMakananSehat,
-                        "Nasi putih, ikan, sayur, telur, daging, air putih, susu", OPSI_MAKANAN)
+                    <div>
+                        {kotakIsian("makanan", makananSehat, setMakananSehat,
+                            "Nasi putih, ikan, sayur, telur, daging, air putih, susu", OPSI_MAKANAN)}
+                        {barisGizi(makananSehat)}
+                    </div>
                 )}
 
                 {kartu("📚", "bg-sky-100", "Gemar Belajar", "Di luar jam sekolah, minimal 30 menit",
