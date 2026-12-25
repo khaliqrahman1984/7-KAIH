@@ -55,7 +55,7 @@
 <div id="root" class="w-full max-w-md"></div>
 
 <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbydMVeEnTblXnhjI2h8j63KyZ1-F1nXKUnhEzI7dJZ21whF4kiaUTXIV9czYBlCuaxYWg/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbz3J483UvX8A4vwUe_mUDZjpnylvidybxI_chQHv8kLG1moTsyP1Vqy3RzdrkkpII5pqw/exec";
 function buatRunner(sukses, gagal) {
   return new Proxy({}, {
     get(_, nama) {
@@ -1764,7 +1764,8 @@ const hapusPdf = (pdf) => {
         if (rekapProgress) return;
         if (!isOnline) { showNotification("Anda sedang offline!", "Offline"); return; }
         if (typeof PDFLib === 'undefined') { showNotification("Library penggabung PDF belum termuat. Muat ulang halaman lalu coba lagi.", "Gagal"); return; }
-        const files = displayedPdfs;
+        const files = [...displayedPdfs].sort((a, b) =>
+            String(a.name).localeCompare(String(b.name), "id", { numeric: true, sensitivity: "base" }));
         if (files.length === 0) { showNotification("Belum ada berkas PDF untuk digabung.", "Info"); return; }
 
         try {
